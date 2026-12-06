@@ -548,6 +548,12 @@ CMouseControllerState CMousePointerStateHelper::GetMouseSetUp()
 	return state;
 }
 
+#ifdef LIBRW_SDL2
+extern bool touchFingerDown;
+extern float touchDeltaX, touchDeltaY;
+extern int touchClickState;
+#endif
+
 void CPad::UpdateMouse()
 {
 #if defined RW_D3D9 || defined RWLIBS
@@ -591,18 +597,66 @@ void CPad::UpdateMouse()
 		}
 	}
 #else
+#ifdef LIBRW_SDL2
+	bool touchActive = touchFingerDown || touchClickState != 0 || touchDeltaX != 0.0f || touchDeltaY != 0.0f;
+	if ( IsForegroundApp() && (PSGLOBAL(cursorIsInWindow) || touchActive) )
+#else
 	if ( IsForegroundApp() && PSGLOBAL(cursorIsInWindow) )
+#endif
 	{
 #ifdef LIBRW_SDL2
+		// In game, use relative mouse mode: the cursor never hits a screen edge
+		// and warping/touch events can't produce a sudden jump. Menus keep the
+		// absolute cursor.
+		bool relative = !FrontEndMenuManager.m_bMenuActive;
+		if (relative != !!SDL_GetRelativeMouseMode()) {
+			SDL_SetRelativeMouseMode(relative ? SDL_TRUE : SDL_FALSE);
+			SDL_GetRelativeMouseState(nil, nil);	// drop motion collected before the switch
+			if (!relative) {
+				int x, y;
+				SDL_GetMouseState(&x, &y);
+				PSGLOBAL(lastMousePos.x) = x;
+				PSGLOBAL(lastMousePos.y) = y;
+			}
+		}
+
 		int xpos = 1, ypos;
-		int mouseState = SDL_GetMouseState(&xpos, &ypos);
+		int mouseState;
+		if (relative) {
+			int dx, dy;
+			mouseState = SDL_GetRelativeMouseState(&dx, &dy);
+			xpos = PSGLOBAL(lastMousePos.x) + dx;
+			ypos = PSGLOBAL(lastMousePos.y) + dy;
+		} else {
+			mouseState = SDL_GetMouseState(&xpos, &ypos);
+			if (xpos == 0 && !touchActive)
+				return;
+		}
+
+		// Touch: in game, finger drags add to the camera movement; in menus,
+		// click one frame after the touch moved the cursor (so the menu sees
+		// the hover first) and hold for at least one frame.
+		bool touchLMB = false;
+		float touchX = 0.0f, touchY = 0.0f;
+		if (relative) {
+			touchX = touchDeltaX;
+			touchY = touchDeltaY;
+			touchClickState = 0;
+		} else if (touchClickState == 1) {
+			touchClickState = 2;
+		} else if (touchClickState == 2) {
+			touchLMB = true;
+			if (!touchFingerDown)
+				touchClickState = 0;
+		}
+		touchDeltaX = touchDeltaY = 0.0f;
 #else
 		double xpos = 1.0f, ypos;
 		glfwGetCursorPos(PSGLOBAL(window), &xpos, &ypos);
-#endif
 
 		if (xpos == 0.f)
 			return;
+#endif
 
 		int32 signX = 1;
 		int32 signy = 1;
@@ -620,7 +674,9 @@ void CPad::UpdateMouse()
 		PCTempMouseControllerState.x = (float)(signX * (xpos - PSGLOBAL(lastMousePos.x)));
 		PCTempMouseControllerState.y = (float)(signy * (ypos - PSGLOBAL(lastMousePos.y)));
 #ifdef LIBRW_SDL2
-		PCTempMouseControllerState.LMB = !!(mouseState & SDL_BUTTON(1));
+		PCTempMouseControllerState.x += signX * touchX;
+		PCTempMouseControllerState.y += signy * touchY;
+		PCTempMouseControllerState.LMB = !!(mouseState & SDL_BUTTON(1)) || touchLMB;
 		PCTempMouseControllerState.RMB = !!(mouseState & SDL_BUTTON(3));
 		PCTempMouseControllerState.MMB = !!(mouseState & SDL_BUTTON(2));
 		PCTempMouseControllerState.MXB1 = !!(mouseState & SDL_BUTTON(4));
