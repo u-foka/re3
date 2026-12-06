@@ -181,10 +181,6 @@ void
 CProjectileInfo::RemoveProjectile(CProjectileInfo *info, CProjectile *projectile)
 {
 	RemoveNotAdd(info->m_pSource, info->m_eWeaponType, projectile->GetPosition());
-#ifdef SQUEEZE_PERFORMANCE
-	projectileInUse--;
-#endif
-
 	info->m_bInUse = false;
 	CWorld::Remove(projectile);
 	delete projectile;
@@ -224,10 +220,6 @@ CProjectileInfo::Update()
 			gaProjectileInfo[i].m_pSource = nil;
 
 		if (ms_apProjectile[i] == nil) {
-#ifdef SQUEEZE_PERFORMANCE
-			projectileInUse--;
-#endif
-
 			gaProjectileInfo[i].m_bInUse = false;
 			continue;
 		}
@@ -267,6 +259,14 @@ CProjectileInfo::Update()
 
 		gaProjectileInfo[i].m_vecPos = ms_apProjectile[i]->GetPosition();
 	}
+#ifdef SQUEEZE_PERFORMANCE
+	// Recount instead of decrementing where projectiles are released, so a
+	// missed or extra release can't make the count reach 0 too early
+	projectileInUse = 0;
+	for (int i = 0; i < ARRAY_SIZE(gaProjectileInfo); i++)
+		if (gaProjectileInfo[i].m_bInUse)
+			projectileInUse++;
+#endif
 }
 
 bool
@@ -280,10 +280,6 @@ CProjectileInfo::IsProjectileInRange(float x1, float x2, float y1, float y2, flo
 				if (pos.x >= x1 && pos.x <= x2 && pos.y >= y1 && pos.y <= y2 && pos.z >= z1 && pos.z <= z2) {
 					result = true;
 					if (remove) {
-#ifdef SQUEEZE_PERFORMANCE
-						projectileInUse--;
-#endif
-
 						gaProjectileInfo[i].m_bInUse = false;
 						CWorld::Remove(ms_apProjectile[i]);
 						delete ms_apProjectile[i];
@@ -305,10 +301,6 @@ CProjectileInfo::RemoveAllProjectiles()
 
 	for (int i = 0; i < ARRAY_SIZE(ms_apProjectile); i++) {
 		if (gaProjectileInfo[i].m_bInUse) {
-#ifdef SQUEEZE_PERFORMANCE
-			projectileInUse--;
-#endif
-
 			gaProjectileInfo[i].m_bInUse = false;
 			CWorld::Remove(ms_apProjectile[i]);
 			delete ms_apProjectile[i];
@@ -329,10 +321,6 @@ CProjectileInfo::RemoveIfThisIsAProjectile(CObject *object)
 		if (i >= ARRAY_SIZE(ms_apProjectile))
 			return false;
 	}
-
-#ifdef SQUEEZE_PERFORMANCE
-	projectileInUse--;
-#endif
 
 	gaProjectileInfo[i].m_bInUse = false;
 	CWorld::Remove(ms_apProjectile[i]);

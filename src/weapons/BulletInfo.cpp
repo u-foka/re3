@@ -101,9 +101,6 @@ void CBulletInfo::Update(void)
 			continue;
 		if (CTimer::GetTimeInMilliseconds() > pBullet->m_fTimer) {
 			pBullet->m_bInUse = false;
-#ifdef SQUEEZE_PERFORMANCE
-			bulletInfoInUse--;
-#endif
 		}
 		CVector vecOldPos = pBullet->m_vecPosition;
 		CVector vecNewPos = pBullet->m_vecPosition + pBullet->m_vecSpeed * CTimer::GetTimeStep() * 0.5f;
@@ -127,9 +124,6 @@ void CBulletInfo::Update(void)
 						pPed->InflictDamage(pBullet->m_pSource, pBullet->m_eWeaponType, pBullet->m_nDamage, (ePedPieceTypes)point.pieceB, pPed->GetLocalDirection(pPed->GetPosition() - point.point));
 						CEventList::RegisterEvent(pPed->m_nPedType == PEDTYPE_COP ? EVENT_SHOOT_COP : EVENT_SHOOT_PED, EVENT_ENTITY_PED, pPed, (CPed*)pBullet->m_pSource, 1000);
 						pBullet->m_bInUse = false;
-#ifdef SQUEEZE_PERFORMANCE
-						bulletInfoInUse--;
-#endif
 						vecNewPos = point.point;
 					}
 					else {
@@ -156,9 +150,6 @@ void CBulletInfo::Update(void)
 						}
 					}
 					pBullet->m_bInUse = false;
-#ifdef SQUEEZE_PERFORMANCE
-					bulletInfoInUse--;
-#endif
 					vecNewPos = point.point;
 				}
 			}
@@ -173,9 +164,6 @@ void CBulletInfo::Update(void)
 				}
 #ifdef FIX_BUGS
 				pBullet->m_bInUse = false;
-#ifdef SQUEEZE_PERFORMANCE
-				bulletInfoInUse--;
-#endif
 				vecNewPos = point.point;
 #endif
 			}
@@ -195,9 +183,6 @@ void CBulletInfo::Update(void)
 				}
 #ifdef FIX_BUGS
 				pBullet->m_bInUse = false;
-#ifdef SQUEEZE_PERFORMANCE
-				bulletInfoInUse--;
-#endif
 				vecNewPos = point.point;
 #endif
 			}
@@ -250,11 +235,16 @@ void CBulletInfo::Update(void)
 		if (pBullet->m_vecPosition.x < -MAP_BORDER || pBullet->m_vecPosition.x > MAP_BORDER ||
 			pBullet->m_vecPosition.y < -MAP_BORDER || pBullet->m_vecPosition.y > MAP_BORDER) {
 			pBullet->m_bInUse = false;
-#ifdef SQUEEZE_PERFORMANCE
-			bulletInfoInUse--;
-#endif
 		}
 	}
+#ifdef SQUEEZE_PERFORMANCE
+	// Recount instead of decrementing where bullets are released: a bullet can
+	// be released more than once per update, and an undercount stops all bullets
+	bulletInfoInUse = 0;
+	for (int i = 0; i < NUM_BULLETS; i++)
+		if (gaBulletInfo[i].m_bInUse)
+			bulletInfoInUse++;
+#endif
 }
 
 bool CBulletInfo::TestForSniperBullet(float x1, float x2, float y1, float y2, float z1, float z2)
