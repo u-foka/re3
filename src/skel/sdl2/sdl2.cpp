@@ -1245,11 +1245,51 @@ windowIconifyCB(int iconified) {
 	WindowIconified = !!iconified;
 }
 
+// Touch input is handled here instead of via SDL's synthetic mouse events:
+// in game, finger drags turn the camera (relative only, no jump on press or
+// release); in menus, a touch moves the menu cursor and clicks.
+bool touchFingerDown;
+float touchDeltaX, touchDeltaY;
+int touchClickState;	// see CPad::UpdateMouse
+static SDL_FingerID touchFinger;
+
+static void
+touchEventCB(const SDL_TouchFingerEvent &tf) {
+	if (tf.type == SDL_FINGERDOWN) {
+		if (touchFingerDown)
+			return;
+		touchFingerDown = true;
+		touchFinger = tf.fingerId;
+	} else if (!touchFingerDown || tf.fingerId != touchFinger)
+		return;
+
+	int w, h;
+	SDL_GetWindowSize(PSGLOBAL(window), &w, &h);
+
+	if (FrontEndMenuManager.m_bMenuActive) {
+		cursorCB(tf.x * w, tf.y * h);
+		if (tf.type == SDL_FINGERDOWN)
+			touchClickState = 1;
+	} else if (tf.type == SDL_FINGERMOTION) {
+		touchDeltaX += tf.dx * w;
+		touchDeltaY += tf.dy * h;
+	}
+
+	if (tf.type == SDL_FINGERUP)
+		touchFingerDown = false;
+}
+
 void inputEventHandler() {
 	SDL_Event event;
 
-    if (SDL_PollEvent(&event)) {
+    while (SDL_PollEvent(&event)) {
 		switch (event.type) {
+		case SDL_FINGERDOWN:	/* fall-through */
+		case SDL_FINGERMOTION:	/* fall-through */
+		case SDL_FINGERUP:
+			touchEventCB(event.tfinger);
+			break;
+
 		case SDL_KEYDOWN:	/* fall-through */
 		case SDL_KEYUP:
 			keypressCB(event.key.keysym.sym, event.type, 0);
@@ -1290,6 +1330,8 @@ main(int argc, char *argv[])
 {
 	RwV2d pos;
 	RwInt32 i;
+
+	SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0");
 
 #ifdef USE_CUSTOM_ALLOCATOR
 	InitMemoryMgr();
